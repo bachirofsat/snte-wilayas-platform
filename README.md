@@ -1,36 +1,150 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# منصة الأمانات الولائية النقابية (الجزائر)
 
-## Getting Started
+منصة ويب حديثة متعددة الولايات (**Multi-Wilaya**) موجهة للأمانات الولائية النقابية في الجزائر، تتيح لكل أمانة ولائية صفحتها الخاصة وروابطها الرسمية، مع تنبيه ترحيبي تلقائي **«تفضل بزيارتنا»** عند اقتراب المنخرط من مقر الأمانة الولائية — **دون الحاجة لتحميل أي تطبيق هاتف**.
 
-First, run the development server:
+---
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## المميزات الرئيسية
+
+- **واجهة عربية كاملة (RTL)** بخط **Cairo** وتصميم متجاوب للهاتف أولاً (Mobile-First) بألوان أخضر داكن + أبيض + لمسات ذهبية.
+- **ثلاثة أدوار واضحة ومعزولة أمنياً بـ Supabase RLS**:
+  1. **المشرف العام (`/admin`)**: ينشئ الولايات، يولّد روابط الدعوة السرية، يتابع إحصائيات كل الولايات، ويفعّل أو يعطّل أي ولاية.
+  2. **مسؤول الأمانة الولائية (`/dashboard`)**: يدير ولايته فقط (الشعار، الهاتف، الواتساب، الروابط، موقع المقر، نطاق التنبيه، وملصق QR).
+  3. **المنخرط / الزائر (`/w/[slug]`)**: لا يحتاج حساباً ولا كلمة مرور.
+- **تعبئة تلقائية لثلاثة روابط عند إنشاء أي ولاية**:
+  1. منصة التواصل بالقيادات النقابية (`contact` — زر أخضر ثابت أسفل الشاشة).
+  2. منصة الانخراط النقابي — خاصة بالانخراط فردي أو جماعي (`normal`).
+  3. منصة بطاقة الاتصال الفردية والجماعية (`normal`).
+- **التنبيه الجغرافي (Geofence Alert)** باستخدام معادلة **Haversine** مع نطاق قابل للتعديل (50 إلى 500 متر) ومدة تهدئة **24 ساعة** لكل زائر ولكل ولاية.
+- **ملصق QR جاهز للطباعة (PDF)** بمقاسي **A5** و **A6** لتعليقه على باب مقر الأمانة الولائية.
+- **تطبيق ويب تقدمي (PWA)** قابل للإضافة للشاشة الرئيسية مع دعم إشعارات المتصفح (**Web Push**).
+
+---
+
+## ⚠️ ملاحظة تقنية مهمة حول التنبيه والهاتف مقفل (الإصدار الثاني V2)
+
+في تطبيقات الويب (**PWA**) والمتصفحات (Chrome / Safari)، تسمح أنظمة Android و iOS بحساب الموقع الجغرافي (GPS) وإظهار نافذة **«تفضل بزيارتنا»** فقط عندما يفتح المنخرط صفحة ولايته في المتصفح.
+
+أما **التنبيه التلقائي الحقيقي في الخلفية والهاتف مقفل في الجيب** (دون فتح المتصفح)، فهو يتطلب على مستوى نظام التشغيل أحد الحلين في **الإصدار الثاني (V2)**:
+1. **بطاقة محفظة رقمية (Apple Wallet `.pkpass` و Google Wallet Generic Pass)** تحتوي على إحداثيات مقر الأمانة الولائية؛ حيث يعرض النظام إشعاراً على شاشة القفل تلقائياً فور مرور المنخرط قرب المقر.
+2. **أو تطبيق هاتف أصلي (Native Mobile App)** بصلاحية الموقع الدائم في الخلفية.
+
+> تم تجهيز الهيكل البرمجي المبدئي لبطاقات المحفظة في الملف [`src/lib/wallet/index.ts`](src/lib/wallet/index.ts) لتسهيل الانتقال السلس إلى الإصدار الثاني V2 دون إعادة بناء المشروع.
+
+---
+
+## دليل الإعداد والتشغيل خطوة بخطوة
+
+### الخطوة 1: إنشاء مشروع Supabase
+
+1. ادخل إلى [supabase.com](https://supabase.com) وأنشئ حساباً مجانياً ثم اضغط **New Project**.
+2. اختر اسماً للمشروع (مثلاً `amanat-union-dz`) وكلمة مرور قوية لقاعدة البيانات، واختر أقرب منطقة جغرافية (مثلاً `eu-central-1` أو `eu-west-3`).
+3. بعد جاهزية المشروع، اذهب إلى **Project Settings > API** واحتفظ بالقيم التالية:
+   - `Project URL`
+   - `anon / public` key
+   - `service_role` key *(سري للغاية — للخادم فقط)*
+
+---
+
+### الخطوة 2: تشغيل قاعدة البيانات والصلاحيات (`schema.sql`)
+
+1. من القائمة الجانبية في Supabase، افتح **SQL Editor** واضغط **New query**.
+2. افتح الملف [`supabase/schema.sql`](supabase/schema.sql) من هذا المشروع وانسخ محتواه بالكامل.
+3. الصق الكود في محرر SQL ثم اضغط **Run**.
+4. سيقوم الملف تلقائياً بما يلي:
+   - إنشاء جميع الجداول والفهارس (`profiles`, `wilayas`, `wilaya_admins`, `wilaya_links`, `invitations`, `alert_logs`, `link_clicks`, `page_visits`, `push_subscriptions`).
+   - تفعيل **Row Level Security (RLS)** على كل جدول بحيث لا يمكن لأي مسؤول ولاية قراءة أو تعديل بيانات ولاية أخرى.
+   - إنشاء مخزن الشعارات `wilaya-logos` في **Storage**.
+   - إنشاء بيانات ولاية **الجلفة (`djelfa`)** الأولية مع روابطها الثلاثة.
+   - **ملاحظة حول روابط الجلفة**: في قسم Seed Data آخر ملف `supabase/schema.sql`، استبدل القيم المؤقتة `REPLACE_WITH_DJELFA_*` بروابط Google Apps Script الكاملة الخاصة بك (أو عدّلها لاحقاً من لوحة التحكم).
+
+---
+
+### الخطوة 3: إنشاء حساب المشرف العام (Super Admin)
+
+1. في لوحة تحكم Supabase، اذهب إلى **Authentication > Users** واضغط **Add user > Create new user**.
+2. أدخل بريدك الإلكتروني وكلمة المرور وفعّل خيار **Auto Confirm User** ثم اضغط **Create user**.
+3. انسخ **User UID** الخاص بحسابك الجديد.
+4. افتح **SQL Editor** ونفّذ الأمر التالي (مع استبدال `USER_UID_HERE` و `YOUR_EMAIL`):
+
+```sql
+INSERT INTO public.profiles (id, role, full_name, email)
+VALUES ('USER_UID_HERE', 'super_admin', 'المشرف العام', 'YOUR_EMAIL@example.com')
+ON CONFLICT (id) DO UPDATE SET role = 'super_admin', email = EXCLUDED.email;
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+---
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### الخطوة 4: التشغيل المحلي (اختياري للاختبار)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm install
+cp .env.example .env.local
+# املأ القيم في .env.local
+npm run dev
+```
 
-## Learn More
+افتح المتصفح على `http://localhost:3000`.
 
-To learn more about Next.js, take a look at the following resources:
+---
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### الخطوة 5: النشر على Vercel
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. ارفع المشروع إلى مستودع GitHub خاص أو عام.
+2. ادخل إلى [vercel.com](https://vercel.com) واضغط **Add New > Project** واختر المستودع.
+3. في قسم **Environment Variables** أضف المتغيرات التالية:
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `NEXT_PUBLIC_APP_URL` *(ضع رابط موقعك على Vercel مثل `https://your-app.vercel.app`)*
+   - *(اختياري لإشعارات Web Push)*: `NEXT_PUBLIC_VAPID_PUBLIC_KEY` و `VAPID_PRIVATE_KEY` (تُولد عبر `npx web-push generate-vapid-keys`).
+4. اضغط **Deploy**.
 
-## Deploy on Vercel
+---
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### الخطوة 6: إنشاء ولاية وإرسال رابط الدعوة عبر واتساب
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. سجّل الدخول بحساب المشرف العام عبر `/login` (سيتم توجيهك تلقائياً إلى `/admin`).
+2. انتقل إلى **إدارة الولايات والدعوات (`/admin/wilayas`)**.
+3. أدخل اسم الولاية بالعربية (مثلاً: `وهران`) والرمز بالإنجليزية (مثلاً: `oran`) واضغط **إنشاء الولاية وتوليد الدعوة**.
+4. اضغط **إرسال عبر واتساب** أو **نسخ رابط الدعوة** وأرسله إلى مسؤول الأمانة الولائية.
+5. عند فتح مسؤول الولاية للرابط `/invite/[token]`، يُنشئ حسابه بكلمة مرور ويُربط تلقائياً بولايته فقط، ويُغلق رابط الدعوة فوراً لأنه للاستخدام مرة واحدة.
+
+---
+
+### الخطوة 7: ضبط موقع مقر الأمانة والروابط وملصق QR (لمسؤول الولاية)
+
+1. بعد تسجيل الدخول، يدخل مسؤول الولاية إلى `/dashboard`.
+2. من تبويب **الروابط (`/dashboard/links`)**: يجد الروابط الثلاثة مجهزة بالعناوين، فيقوم فقط بلصق عناوين URL الخاصة بولايته وحفظها (ويمكنه إضافة روابط أخرى غير محدودة).
+3. من تبويب **المقر والتنبيه (`/dashboard/location`)**: يضغط على **استخدام موقعي الحالي (GPS)** أثناء تواجده في المقر (أو ينقر مباشرة على الخريطة)، ويضبط النطاق (50–500 متر) ورسالة «تفضل بزيارتنا».
+4. من تبويب **ملصق QR (`/dashboard/qr`)**: يختار مقاس **A5** أو **A6** ويحمّل ملف PDF الجاهز للطباعة وتعليقه على باب المقر.
+
+---
+
+## هيكل المشروع
+
+```text
+├── public/
+│   ├── icons/icon.svg              # أيقونة PWA
+│   ├── manifest.webmanifest        # ملف تعريف PWA بالعربية
+│   └── sw.js                       # Service Worker للتخزين وإشعارات Web Push
+├── supabase/
+│   └── schema.sql                  # قاعدة البيانات الكاملة + RLS + Storage + بيانات الجلفة
+├── src/
+│   ├── app/
+│   │   ├── page.tsx                # الصفحة الرئيسية التعريفية /
+│   │   ├── login/page.tsx          # تسجيل دخول المسؤولين /login
+│   │   ├── invite/[token]/page.tsx # تسجيل مسؤول الولاية من رابط الدعوة
+│   │   ├── w/[slug]/page.tsx       # الصفحة العامة لكل أمانة ولائية
+│   │   ├── dashboard/              # لوحة تحكم مسؤول الولاية (/dashboard, /links, /location, /qr)
+│   │   ├── admin/                  # لوحة المشرف العام (/admin, /admin/wilayas)
+│   │   └── api/                    # مسارات الخادم (invite, admin/wilayas, public/track, push)
+│   ├── components/                 # مكونات الواجهة (الخريطة، QR، الروابط، التنبيه الجغرافي)
+│   ├── lib/
+│   │   ├── supabase/               # عملاء Supabase (متصفح، خادم، Middleware)
+│   │   ├── geofence.ts             # معادلة Haversine + رمز الزائر + تهدئة 24 ساعة
+│   │   ├── auth.ts                 # حماية الأدوار على مستوى الخادم
+│   │   └── wallet/index.ts         # هيكل V2 الجاهز لـ Apple Wallet / Google Wallet
+│   └── types/database.ts           # تعريفات TypeScript لجداول قاعدة البيانات
+└── .env.example                    # قالب المتغيرات البيئية مع شرح بالعربية
+```
